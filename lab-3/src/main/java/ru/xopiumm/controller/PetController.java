@@ -5,11 +5,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
-import ru.xopiumm.dto.pet.PetMapper;
-import ru.xopiumm.dto.pet.PetReceived;
-import ru.xopiumm.dto.pet.PetSent;
-import ru.xopiumm.model.Pet;
-import ru.xopiumm.service.pet.PetService;
+import ru.xopiumm.controller.dto.pet.PetReceived;
+import ru.xopiumm.controller.dto.pet.PetSent;
+import ru.xopiumm.service.PetService;
+import ru.xopiumm.service.dto.pet.PetServiceMapper;
+import ru.xopiumm.service.dto.pet.PetServiceNoId;
 
 import java.time.LocalDate;
 
@@ -19,12 +19,13 @@ import java.time.LocalDate;
 public class PetController {
 
     private final PetService petService;
-    private final PetMapper petMapper;
+    private final PetServiceMapper petServiceMapper;
 
     @PostMapping
     public PetSent createPet(@RequestBody PetReceived dto) {
-        Pet pet = petService.createPet(dto);
-        return petMapper.toDTO(pet);
+        PetServiceNoId serviceDTO = petServiceMapper.fromReceived(dto);
+
+        return petServiceMapper.toPetSent(petService.createPet(serviceDTO));
     }
 
     @GetMapping
@@ -36,19 +37,19 @@ public class PetController {
             Pageable pageable
     ) {
         return petService.getFilteredPets(name, birthday, ownerId, friendId, pageable)
-                .map(petMapper::toDTO);
+                .map(petServiceMapper::toPetSent);
     }
 
     @GetMapping("/{id}")
     public PetSent getPet(@PathVariable("id") Long id) {
-        Pet pet = petService.getById(id);
-        return petMapper.toDTO(pet);
+        return petServiceMapper.toPetSent(petService.getById(id));
     }
 
     @PutMapping("/{id}")
     public PetSent updatePet(@PathVariable("id") Long id, @RequestBody PetReceived dto) {
-        Pet pet = petService.updatePet(id, dto);
-        return petMapper.toDTO(pet);
+        PetServiceNoId serviceDTO = petServiceMapper.fromReceived(dto);
+
+        return petServiceMapper.toPetSent(petService.updatePet(id, serviceDTO));
     }
 
     @DeleteMapping("/{id}")

@@ -5,21 +5,26 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import ru.xopiumm.dto.owner.OwnerReceived;
-import ru.xopiumm.dto.pet.PetReceived;
 import ru.xopiumm.exception.NotFoundException;
 import ru.xopiumm.model.Color;
 import ru.xopiumm.model.Owner;
 import ru.xopiumm.model.Pet;
 import ru.xopiumm.repository.OwnerRepository;
 import ru.xopiumm.repository.PetRepository;
-import ru.xopiumm.service.owner.OwnerService;
-import ru.xopiumm.service.pet.PetService;
+import ru.xopiumm.service.OwnerService;
+import ru.xopiumm.service.PetService;
+import ru.xopiumm.service.dto.owner.OwnerServiceId;
+import ru.xopiumm.service.dto.owner.OwnerServiceMapper;
+import ru.xopiumm.service.dto.owner.OwnerServiceNoId;
+import ru.xopiumm.service.dto.pet.PetServiceId;
+import ru.xopiumm.service.dto.pet.PetServiceMapper;
+import ru.xopiumm.service.dto.pet.PetServiceNoId;
 
 import java.time.LocalDate;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 public class PetsTests {
@@ -28,6 +33,8 @@ public class PetsTests {
     private PetRepository petRepository;
     private OwnerService ownerService;
     private PetService petService;
+    private OwnerServiceMapper ownerServiceMapper;
+    private PetServiceMapper petServiceMapper;
 
     private Owner testOwner;
     private Pet testPet;
@@ -41,8 +48,11 @@ public class PetsTests {
         ownerRepository = Mockito.mock(OwnerRepository.class);
         petRepository = Mockito.mock(PetRepository.class);
 
-        ownerService = new OwnerService(ownerRepository, petRepository);
-        petService = new PetService(petRepository, ownerRepository);
+        ownerServiceMapper = new OwnerServiceMapper();
+        petServiceMapper = new PetServiceMapper();
+
+        ownerService = new OwnerService(ownerRepository, petRepository, ownerServiceMapper);
+        petService = new PetService(petRepository, ownerRepository, petServiceMapper);
 
         ownerId = 1L;
         petId = 1L;
@@ -69,40 +79,42 @@ public class PetsTests {
     @Test
     void createOwner() {
         // Arrange
-        OwnerReceived ownerDTO = new OwnerReceived();
-        ownerDTO.setName("bob");
-        ownerDTO.setBirthday(LocalDate.of(2017, 1, 7));
+        OwnerServiceNoId ownerServiceNoId = new OwnerServiceNoId();
+        ownerServiceNoId.setName("bob");
+        ownerServiceNoId.setBirthday(LocalDate.of(2017, 1, 7));
         
         when(ownerRepository.save(any(Owner.class))).thenReturn(testOwner);
 
         // Act
-        Owner result = ownerService.createOwner(ownerDTO);
+        OwnerServiceId result = ownerService.createOwner(ownerServiceNoId);
 
         // Assert
         verify(ownerRepository).save(any(Owner.class));
-        assertEquals(testOwner, result);
+        assertEquals(ownerId, result.getId());
+        assertEquals("bob", result.getName());
     }
 
     @Test
     void createOwnerWithPets() {
         // Arrange
-        OwnerReceived ownerDTO = new OwnerReceived();
-        ownerDTO.setName("bob");
-        ownerDTO.setBirthday(LocalDate.of(2017, 1, 7));
-        ownerDTO.setPetIds(List.of(petId, friendPetId));
+        OwnerServiceNoId ownerServiceNoId = new OwnerServiceNoId();
+        ownerServiceNoId.setName("bob");
+        ownerServiceNoId.setBirthday(LocalDate.of(2017, 1, 7));
+        ownerServiceNoId.setPetIds(List.of(petId, friendPetId));
         
         List<Pet> pets = Arrays.asList(testPet, friendPet);
         
-        when(petRepository.findAllById(any())).thenReturn(pets);
+        when(petRepository.findAllById(anyList())).thenReturn(pets);
         when(ownerRepository.save(any(Owner.class))).thenReturn(testOwner);
 
         // Act
-        Owner result = ownerService.createOwner(ownerDTO);
+        OwnerServiceId result = ownerService.createOwner(ownerServiceNoId);
 
         // Assert
-        verify(petRepository).findAllById(any());
+        verify(petRepository).findAllById(anyList());
         verify(ownerRepository).save(any(Owner.class));
-        assertEquals(testOwner, result);
+        assertEquals(ownerId, result.getId());
+        assertEquals("bob", result.getName());
     }
 
     @Test
@@ -115,14 +127,14 @@ public class PetsTests {
         
         when(ownerRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(ownersPage);
-
+        
         // Act
-        Page<Owner> result = ownerService.getFilteredOwners(name, birthday, pageable);
+        Page<OwnerServiceId> result = ownerService.getFilteredOwners(name, birthday, pageable);
 
         // Assert
         verify(ownerRepository).findAll(any(Specification.class), any(Pageable.class));
         assertEquals(1, result.getTotalElements());
-        assertEquals(testOwner, result.getContent().get(0));
+        assertEquals(ownerId, result.getContent().get(0).getId());
     }
 
     @Test
@@ -131,11 +143,12 @@ public class PetsTests {
         when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
 
         // Act
-        Owner result = ownerService.getById(ownerId);
+        OwnerServiceId result = ownerService.getById(ownerId);
 
         // Assert
         verify(ownerRepository).findById(ownerId);
-        assertEquals(testOwner, result);
+        assertEquals(ownerId, result.getId());
+        assertEquals("bob", result.getName());
     }
 
     @Test
@@ -164,43 +177,44 @@ public class PetsTests {
     @Test
     void updateOwner() {
         // Arrange
-        OwnerReceived ownerDTO = new OwnerReceived();
-        ownerDTO.setName("bob-2");
+        OwnerServiceNoId ownerServiceNoId = new OwnerServiceNoId();
+        ownerServiceNoId.setName("bob-2");
         
         when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
         when(ownerRepository.save(testOwner)).thenReturn(testOwner);
 
         // Act
-        Owner result = ownerService.updateOwner(ownerId, ownerDTO);
+        OwnerServiceId result = ownerService.updateOwner(ownerId, ownerServiceNoId);
 
         // Assert
         verify(ownerRepository).findById(ownerId);
         verify(ownerRepository).save(testOwner);
-        assertEquals("bob-2", result.getName());
+        assertEquals(ownerId, result.getId());
+        assertEquals("bob-2", testOwner.getName());
     }
 
     @Test
     void updateOwnerWithPets() {
         // Arrange
-        OwnerReceived ownerDTO = new OwnerReceived();
-        ownerDTO.setPetIds(List.of(petId, friendPetId));
+        OwnerServiceNoId ownerServiceNoId = new OwnerServiceNoId();
+        ownerServiceNoId.setPetIds(List.of(petId, friendPetId));
         
         List<Pet> pets = Arrays.asList(testPet, friendPet);
         testOwner.addPet(testPet);
         
         when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
-        when(petRepository.findAllById(any())).thenReturn(pets);
+        when(petRepository.findAllById(anyList())).thenReturn(pets);
         when(ownerRepository.save(testOwner)).thenReturn(testOwner);
 
         // Act
-        Owner result = ownerService.updateOwner(ownerId, ownerDTO);
+        OwnerServiceId result = ownerService.updateOwner(ownerId, ownerServiceNoId);
 
         // Assert
         verify(ownerRepository).findById(ownerId);
-        verify(petRepository).findAllById(any());
+        verify(petRepository).findAllById(anyList());
         verify(ownerRepository).save(testOwner);
-        assertTrue(result.getPets().contains(testPet));
-        assertTrue(result.getPets().contains(friendPet));
+        assertTrue(testOwner.getPets().contains(testPet));
+        assertTrue(testOwner.getPets().contains(friendPet));
     }
 
     @Test
@@ -220,66 +234,68 @@ public class PetsTests {
     @Test
     void createPet() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setName("wiwi");
-        petDTO.setBirthday(LocalDate.of(2017, 1, 7));
-        petDTO.setBreed("idk");
-        petDTO.setColor("BLACK");
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setName("wiwi");
+        petServiceNoId.setBirthday(LocalDate.of(2017, 1, 7));
+        petServiceNoId.setBreed("idk");
+        petServiceNoId.setColor("BLACK");
         
         when(petRepository.save(any(Pet.class))).thenReturn(testPet);
 
         // Act
-        Pet result = petService.createPet(petDTO);
+        PetServiceId result = petService.createPet(petServiceNoId);
 
         // Assert
-        verify(petRepository, times(2)).save(any(Pet.class));
-        assertEquals(testPet, result);
+        verify(petRepository).save(any(Pet.class));
+        assertEquals(petId, result.getId());
+        assertEquals("wiwi", result.getName());
     }
 
     @Test
     void createPetWithOwner() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setName("wiwi");
-        petDTO.setBirthday(LocalDate.of(2017, 1, 7));
-        petDTO.setBreed("idk");
-        petDTO.setColor("BLACK");
-        petDTO.setOwnerId(ownerId);
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setName("wiwi");
+        petServiceNoId.setBirthday(LocalDate.of(2017, 1, 7));
+        petServiceNoId.setBreed("idk");
+        petServiceNoId.setColor("BLACK");
+        petServiceNoId.setOwnerId(ownerId);
         
         when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
         when(petRepository.save(any(Pet.class))).thenReturn(testPet);
 
         // Act
-        Pet result = petService.createPet(petDTO);
+        PetServiceId result = petService.createPet(petServiceNoId);
 
         // Assert
         verify(ownerRepository).findById(ownerId);
-        verify(petRepository, times(2)).save(any(Pet.class));
-        assertEquals(testPet, result);
+        verify(petRepository).save(any(Pet.class));
+        assertEquals(petId, result.getId());
+        assertEquals("wiwi", result.getName());
     }
 
     @Test
     void createPetWithFriends() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setName("wiwi");
-        petDTO.setBirthday(LocalDate.of(2017, 1, 7));
-        petDTO.setBreed("idk");
-        petDTO.setColor("BLACK");
-        petDTO.setFriendIds(Set.of(friendPetId));
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setName("wiwi");
+        petServiceNoId.setBirthday(LocalDate.of(2017, 1, 7));
+        petServiceNoId.setBreed("idk");
+        petServiceNoId.setColor("BLACK");
+        petServiceNoId.setFriendIds(Set.of(friendPetId));
         
         List<Pet> friends = List.of(friendPet);
         
         when(petRepository.save(any(Pet.class))).thenReturn(testPet);
-        when(petRepository.findAllById(any())).thenReturn(friends);
+        when(petRepository.findAllById(anyCollection())).thenReturn(friends);
 
         // Act
-        Pet result = petService.createPet(petDTO);
+        PetServiceId result = petService.createPet(petServiceNoId);
 
         // Assert
         verify(petRepository, times(2)).save(any(Pet.class));
-        verify(petRepository).findAllById(any());
-        assertEquals(testPet, result);
+        verify(petRepository).findAllById(anyCollection());
+        assertEquals(petId, result.getId());
     }
 
     @Test
@@ -294,14 +310,14 @@ public class PetsTests {
         
         when(petRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(petsPage);
-
+        
         // Act
-        Page<Pet> result = petService.getFilteredPets(name, birthday, ownerId, friendId, pageable);
+        Page<PetServiceId> result = petService.getFilteredPets(name, birthday, ownerId, friendId, pageable);
 
         // Assert
         verify(petRepository).findAll(any(Specification.class), any(Pageable.class));
         assertEquals(1, result.getTotalElements());
-        assertEquals(testPet, result.getContent().get(0));
+        assertEquals(petId, result.getContent().get(0).getId());
     }
 
     @Test
@@ -310,11 +326,12 @@ public class PetsTests {
         when(petRepository.findById(petId)).thenReturn(Optional.of(testPet));
 
         // Act
-        Pet result = petService.getById(petId);
+        PetServiceId result = petService.getById(petId);
 
         // Assert
         verify(petRepository).findById(petId);
-        assertEquals(testPet, result);
+        assertEquals(petId, result.getId());
+        assertEquals("wiwi", result.getName());
     }
 
     @Test
@@ -343,61 +360,62 @@ public class PetsTests {
     @Test
     void updatePet() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setName("wiwi-3");
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setName("wiwi-3");
         
         when(petRepository.findById(petId)).thenReturn(Optional.of(testPet));
         when(petRepository.save(testPet)).thenReturn(testPet);
 
         // Act
-        Pet result = petService.updatePet(petId, petDTO);
+        PetServiceId result = petService.updatePet(petId, petServiceNoId);
 
         // Assert
         verify(petRepository).findById(petId);
         verify(petRepository).save(testPet);
-        assertEquals("wiwi-3", result.getName());
+        assertEquals(petId, result.getId());
+        assertEquals("wiwi-3", testPet.getName());
     }
 
     @Test
     void updatePetWithOwner() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setOwnerId(ownerId);
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setOwnerId(ownerId);
         
         when(petRepository.findById(petId)).thenReturn(Optional.of(testPet));
         when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
         when(petRepository.save(testPet)).thenReturn(testPet);
 
         // Act
-        Pet result = petService.updatePet(petId, petDTO);
+        PetServiceId result = petService.updatePet(petId, petServiceNoId);
 
         // Assert
         verify(petRepository).findById(petId);
         verify(ownerRepository).findById(ownerId);
         verify(petRepository).save(testPet);
-        assertEquals(testOwner, result.getOwner());
+        assertEquals(testOwner, testPet.getOwner());
     }
 
     @Test
     void updatePetWithFriends() {
         // Arrange
-        PetReceived petDTO = new PetReceived();
-        petDTO.setFriendIds(Set.of(friendPetId));
+        PetServiceNoId petServiceNoId = new PetServiceNoId();
+        petServiceNoId.setFriendIds(Set.of(friendPetId));
         
         List<Pet> friends = List.of(friendPet);
         
         when(petRepository.findById(petId)).thenReturn(Optional.of(testPet));
-        when(petRepository.findAllById(any())).thenReturn(friends);
+        when(petRepository.findAllById(anyCollection())).thenReturn(friends);
         when(petRepository.save(testPet)).thenReturn(testPet);
 
         // Act
-        Pet result = petService.updatePet(petId, petDTO);
+        PetServiceId result = petService.updatePet(petId, petServiceNoId);
 
         // Assert
         verify(petRepository).findById(petId);
-        verify(petRepository).findAllById(any());
+        verify(petRepository).findAllById(anyCollection());
         verify(petRepository).save(testPet);
-        assertTrue(result.getFriends().contains(friendPet));
+        assertTrue(testPet.getFriends().contains(friendPet));
     }
 
     @Test

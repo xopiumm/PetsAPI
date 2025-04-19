@@ -5,10 +5,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
-import ru.xopiumm.dto.owner.OwnerMapper;
-import ru.xopiumm.dto.owner.OwnerReceived;
-import ru.xopiumm.dto.owner.OwnerSent;
-import ru.xopiumm.service.owner.OwnerService;
+import ru.xopiumm.controller.dto.owner.OwnerReceived;
+import ru.xopiumm.controller.dto.owner.OwnerSent;
+import ru.xopiumm.service.OwnerService;
+import ru.xopiumm.service.dto.owner.OwnerServiceMapper;
+import ru.xopiumm.service.dto.owner.OwnerServiceNoId;
 
 import java.time.LocalDate;
 
@@ -18,7 +19,7 @@ import java.time.LocalDate;
 public class OwnerController {
 
     private final OwnerService ownerService;
-    private final OwnerMapper ownerMapper;
+    private final OwnerServiceMapper ownerServiceMapper;
 
     @GetMapping
     public Page<OwnerSent> getFilteredOwners(
@@ -27,22 +28,26 @@ public class OwnerController {
             Pageable pageable
     ) {
         return ownerService.getFilteredOwners(name, birthday, pageable)
-                .map(ownerMapper::toDTO);
+                .map(ownerServiceMapper::toOwnerSent);
     }
     
     @PostMapping
     public OwnerSent createOwner(@RequestBody OwnerReceived dto) {
-        return ownerMapper.toDTO(ownerService.createOwner(dto));
+        OwnerServiceNoId serviceDTO = ownerServiceMapper.fromReceived(dto);
+
+        return ownerServiceMapper.toOwnerSent(ownerService.createOwner(serviceDTO));
     }
     
     @GetMapping("/{id}")
     public OwnerSent getOwner(@PathVariable("id") Long id) {
-        return ownerMapper.toDTO(ownerService.getById(id));
+        return ownerServiceMapper.toOwnerSent(ownerService.getById(id));
     }
     
     @PutMapping("/{id}")
     public OwnerSent updateOwner(@PathVariable("id") Long id, @RequestBody OwnerReceived dto) {
-        return ownerMapper.toDTO(ownerService.updateOwner(id, dto));
+        OwnerServiceNoId serviceDTO = ownerServiceMapper.fromReceived(dto);
+
+        return ownerServiceMapper.toOwnerSent(ownerService.updateOwner(id, serviceDTO));
     }
     
     @DeleteMapping("/{id}")

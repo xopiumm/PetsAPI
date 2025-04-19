@@ -1,4 +1,4 @@
-package ru.xopiumm.service.owner;
+package ru.xopiumm.service;
 
 import org.springframework.data.jpa.domain.Specification;
 import ru.xopiumm.model.Owner;

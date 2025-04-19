@@ -1,4 +1,4 @@
-package ru.xopiumm.service.pet;
+package ru.xopiumm.service;
 
 import jakarta.persistence.criteria.Join;
 import org.springframework.data.jpa.domain.Specification;
