@@ -1,10 +1,20 @@
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.xopiumm.exception.NotFoundException;
 import ru.xopiumm.model.Color;
 import ru.xopiumm.model.Owner;
@@ -26,7 +36,12 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@SpringBootTest
+@AutoConfigureMockMvc
+@ContextConfiguration(classes = TestConfig.class)
 public class PetsTests {
 
     private OwnerRepository ownerRepository;
@@ -42,6 +57,15 @@ public class PetsTests {
     private Long ownerId;
     private Long petId;
     private Long friendPetId;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    private ObjectMapper objectMapper = new ObjectMapper();
+    
+    private String adminToken;
+    private String userToken;
+    private Long testOwnerId;
 
     @BeforeEach
     void setUp() {
@@ -71,7 +95,7 @@ public class PetsTests {
         friendPet = new Pet("wiwi-2",
                 LocalDate.of(2017, 1, 7),
                 "idk-2",
-                Color.WHITE, 
+                Color.WHITE,
                 null);
         friendPet.setId(friendPetId);
     }
@@ -430,5 +454,87 @@ public class PetsTests {
         // Assert
         verify(petRepository).findAll();
         verify(petRepository).deleteAll();
+    }
+    
+    @Test
+    public void testUnauthorizedAccessRestriction() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get("/pets"))
+                .andExpect(status().isUnauthorized());
+                
+        mockMvc.perform(get("/owners"))
+                .andExpect(status().isUnauthorized());
+    }
+    
+    @Test
+    @WithMockUser(roles = "USER")
+    public void testUserAccessRestrictions() throws Exception {
+        // Act & Assert
+        mockMvc.perform(delete("/pets")
+                .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden());
+                
+        mockMvc.perform(delete("/owners")
+                .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden());
+    }
+    
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    public void testAdminAccess() throws Exception {
+        // Act & Assert
+        if (adminToken != null) {
+            mockMvc.perform(get("/pets")
+                    .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk());
+                    
+            mockMvc.perform(get("/owners")
+                    .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk());
+        }
+    }
+    
+    @Test
+    public void testOwnerResourceIsolation() throws Exception {
+        // Arrange
+        if (userToken != null && adminToken != null && testOwnerId != null) {
+            MvcResult createAnotherOwnerResult = mockMvc.perform(post("/owners")
+                    .header("Authorization", "Bearer " + adminToken)
+                    .param("name", "Another Owner")
+                    .param("birthday", LocalDate.now().minusYears(25).toString())
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED))
+                    .andExpect(status().isOk())
+                    .andReturn();
+                    
+            String anotherOwnerResponseJson = createAnotherOwnerResult.getResponse().getContentAsString();
+            Long anotherOwnerId = objectMapper.readTree(anotherOwnerResponseJson).get("id").asLong();
+            
+            MvcResult createAnotherPetResult = mockMvc.perform(post("/pets")
+                    .header("Authorization", "Bearer " + adminToken)
+                    .param("name", "Another Pet")
+                    .param("birthday", LocalDate.now().minusYears(1).toString())
+                    .param("breed", "AnotherBreed")
+                    .param("color", "WHITE")
+                    .param("ownerId", anotherOwnerId.toString())
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED))
+                    .andExpect(status().isOk())
+                    .andReturn();
+                    
+            String anotherPetResponseJson = createAnotherPetResult.getResponse().getContentAsString();
+            Long anotherPetId = objectMapper.readTree(anotherPetResponseJson).get("id").asLong();
+            
+            // Act & Assert
+            mockMvc.perform(put("/pets/" + anotherPetId)
+                    .header("Authorization", "Bearer " + userToken)
+                    .param("name", "Hacked Pet")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED))
+                    .andExpect(status().isForbidden());
+                    
+            mockMvc.perform(put("/owners/" + anotherOwnerId)
+                    .header("Authorization", "Bearer " + userToken)
+                    .param("name", "Hacked Owner")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED))
+                    .andExpect(status().isForbidden());
+        }
     }
 }

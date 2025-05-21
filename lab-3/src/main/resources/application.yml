@@ -26,3 +26,7 @@ springdoc:
 
 server:
   port: 8080
+
+jwt:
+  secret: "iJIUzUxMiJ9eyJzdWIiOiJ4b3BpdW1tIiwiaWF0IjoxNzEyNjA4MzQ2LCJleHAiOjE3MTI2OTQ3NDZ9HVRJCLIzI1NiIsInR5cCI"
+  expiration: 86400000
